@@ -55,6 +55,11 @@ button:active{transform:scale(.95)}
 .main button{flex:1;border:0;border-radius:20px;font-size:18px;font-weight:700;padding:18px 0}
 #go{background:linear-gradient(135deg,var(--a),var(--b));color:#06130f}
 #rs{flex:0 0 96px;background:var(--card);color:var(--txt);border:1px solid var(--line)}
+.sets{display:flex;align-items:center;justify-content:center;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:8px 10px}
+.sets .lbl{font-size:13px;color:var(--mut);letter-spacing:.08em;text-transform:uppercase}
+.sets .n{font-size:28px;font-weight:700;min-width:44px;text-align:center;font-variant-numeric:tabular-nums;color:var(--a)}
+.sets button{background:#0f131b;border:1px solid var(--line);color:var(--txt);border-radius:12px;width:40px;height:40px;font-size:20px;font-weight:600}
+.sets .z{width:auto;padding:0 12px;font-size:13px;color:var(--mut)}
 .hint{font-size:12px;color:var(--mut);text-align:center;line-height:1.5;min-height:18px}
 .hint b{color:var(--warn);font-weight:600}
 </style>
@@ -79,6 +84,8 @@ button:active{transform:scale(.95)}
     <div class="center"><div class="time" id="time">1:30</div><div class="sub" id="sub">pronto</div></div>
   </div>
 
+  <div class="sets"><span class="lbl">Séries</span><button id="sm" aria-label="menos uma">−</button><span class="n" id="sn">0</span><button id="sp" aria-label="mais uma">+</button><button class="z" id="sz">zerar</button></div>
+
   <div class="adj">
     <button id="m15">−15s</button>
     <button id="p15">+15s</button>
@@ -102,8 +109,8 @@ $('prog').style.setProperty('--c',C);
 $('prog').style.strokeDasharray=C;
 
 const PRESETS=[30,60,90,120,180];
-const S=Object.assign({dur:90,sound:true,vib:true},JSON.parse(localStorage.getItem('descanso')||'{}'));
-const save=()=>localStorage.setItem('descanso',JSON.stringify({dur:S.dur,sound:S.sound,vib:S.vib}));
+const S=Object.assign({dur:90,sound:true,vib:true,sets:0},JSON.parse(localStorage.getItem('descanso')||'{}'));
+const save=()=>localStorage.setItem('descanso',JSON.stringify({dur:S.dur,sound:S.sound,vib:S.vib,sets:S.sets}));
 
 let state='idle';        // idle | run | pause | done
 let endAt=0, left=S.dur*1000, total=S.dur*1000;
@@ -132,6 +139,7 @@ function render(){
   $('prog').style.strokeDashoffset=C*(1-(total?left/total:0));
   $('go').textContent=state==='run'?'Pausar':state==='pause'?'Continuar':state==='done'?'Repetir':'Iniciar';
   $('sub').textContent=state==='run'?'descansando':state==='pause'?'pausado':state==='done'?'bora pra próxima série!':'pronto';
+  $('sn').textContent=S.sets;
   $('tgSound').setAttribute('aria-pressed',S.sound);
   $('tgVib').setAttribute('aria-pressed',S.vib);
 }
@@ -194,6 +202,7 @@ function tick(){
 }
 function start(){
   unlockAudio(); askNotif(); lockScreen();
+  if(state!=='pause'){S.sets++;save();} // iniciar descanso = terminou uma série
   if(state==='done'||state==='idle'){left=total=S.dur*1000;}
   endAt=Date.now()+left; state='run'; document.body.classList.remove('done');
   swSchedule(left); render(); drawPresets(); cancelAnimationFrame(raf); raf=requestAnimationFrame(tick);
@@ -225,6 +234,8 @@ function adjust(sec){
 /* ---------- Eventos ---------- */
 $('go').onclick=()=>{ state==='run'?pause():start() };
 $('rs').onclick=reset;
+$('sp').onclick=()=>{S.sets++;save();render()}; $('sm').onclick=()=>{S.sets=Math.max(0,S.sets-1);save();render()};
+$('sz').onclick=()=>{if(S.sets===0||confirm('Zerar contagem de séries?')){S.sets=0;save();render()}};
 $('m15').onclick=()=>adjust(-15); $('p15').onclick=()=>adjust(15); $('p30').onclick=()=>adjust(30);
 $('tgSound').onclick=()=>{S.sound=!S.sound;save();render();if(S.sound){unlockAudio();beeps();}};
 $('tgVib').onclick=()=>{S.vib=!S.vib;save();render();if(S.vib&&navigator.vibrate)navigator.vibrate(80)};
