@@ -150,22 +150,24 @@ function hint(t){$('hint').innerHTML=t||''}
 /* ---------- Áudio ---------- */
 /* Faixa de áudio sob medida: silêncio até o fim do descanso + bipes embutidos.
    O celular continua tocando áudio em segundo plano/tela bloqueada, então o bipe toca sem depender de timer JS. */
-const SR=8000, BEEPS=[0,.28,.56,1.0,1.28,1.56];
+const SR=8000, NOTES=[[659.25,0],[880,.38]]; // mi → lá, toque simples e suave
+function chimeSample(i,f,t0){ // sino suave: fundamental + harmônico, ataque rápido, decaimento longo
+  const t=i/SR-t0; if(t<0||t>1.1)return 0;
+  const env=Math.min(1,t/.012)*Math.exp(-4.2*t);
+  return env*(Math.sin(2*Math.PI*f*t)+.22*Math.sin(4*Math.PI*f*t));
+}
 function mkTrack(ms){
-  const sil=Math.max(1,Math.round(ms/1000*SR)), tail=Math.round(2.1*SR), n=sil+tail;
-  const b=new ArrayBuffer(44+n),v=new DataView(b);
+  const sil=Math.max(1,Math.round(ms/1000*SR)), tail=Math.round(1.7*SR), n=sil+tail;
+  const b=new ArrayBuffer(44+n*2),v=new DataView(b);
   const w=(o,t)=>[...t].forEach((c,i)=>v.setUint8(o+i,c.charCodeAt(0)));
-  w(0,'RIFF');v.setUint32(4,36+n,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);
-  v.setUint16(22,1,true);v.setUint32(24,SR,true);v.setUint32(28,SR,true);v.setUint16(32,1,true);
-  v.setUint16(34,8,true);w(36,'data');v.setUint32(40,n,true);
-  const d=new Uint8Array(b,44);
-  for(let i=0;i<sil;i++)d[i]=128+((i&1024)?1:0); // quase silêncio (evita o sistema descartar a faixa)
-  d.fill(128,sil);
-  if(S.sound)BEEPS.forEach((t0,k)=>{
-    const f=k%3===2?1320:988, st=sil+Math.round(t0*SR), len=Math.round(.22*SR);
-    for(let i=0;i<len;i++){const env=Math.min(1,i/80)*Math.exp(-3*i/len);
-      d[st+i]=128+Math.round(120*env*Math.sin(2*Math.PI*f*i/SR));}
-  });
+  w(0,'RIFF');v.setUint32(4,36+n*2,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);
+  v.setUint16(22,1,true);v.setUint32(24,SR,true);v.setUint32(28,SR*2,true);v.setUint16(32,2,true);
+  v.setUint16(34,16,true);w(36,'data');v.setUint32(40,n*2,true);
+  const d=new Int16Array(b,44,n); // silêncio puro (zeros) até o fim; sem ruído
+  if(S.sound)for(let i=0;i<tail;i++){
+    let x=0;for(const [f,t0] of NOTES)x+=chimeSample(i,f,t0);
+    d[sil+i]=Math.max(-1,Math.min(1,x*.32))*32767;
+  }
   return URL.createObjectURL(new Blob([b],{type:'audio/wav'}));
 }
 let trackOk=false, trackUrl=null;
@@ -184,15 +186,17 @@ function unlockAudio(){
     navigator.mediaSession.metadata=new MediaMetadata({title:'Descanso rodando',artist:'Timer de séries'});
   }
 }
-function beeps(){
+function beeps(){ // toque suave (usado só se a faixa de áudio não estiver tocando)
   if(!ctx)return;
   const t0=ctx.currentTime+.05;
-  [0,.28,.56,1.0,1.28,1.56].forEach((d,i)=>{
-    const o=ctx.createOscillator(),g=ctx.createGain();
-    o.type='sine';o.frequency.value=i%3===2?1320:988;
-    g.gain.setValueAtTime(0,t0+d);g.gain.linearRampToValueAtTime(.9,t0+d+.01);
-    g.gain.exponentialRampToValueAtTime(.001,t0+d+.22);
-    o.connect(g).connect(ctx.destination);o.start(t0+d);o.stop(t0+d+.25);
+  [[659.25,0],[880,.38]].forEach(([f,d])=>{
+    [[1,.32],[2,.07]].forEach(([m,vol])=>{
+      const o=ctx.createOscillator(),g=ctx.createGain();
+      o.type='sine';o.frequency.value=f*m;
+      g.gain.setValueAtTime(0,t0+d);g.gain.linearRampToValueAtTime(vol,t0+d+.012);
+      g.gain.exponentialRampToValueAtTime(.0005,t0+d+1.1);
+      o.connect(g).connect(ctx.destination);o.start(t0+d);o.stop(t0+d+1.15);
+    });
   });
 }
 
