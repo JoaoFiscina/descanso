@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Descanso</title>
+<meta name="theme-color" content="#0b0d12">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Descanso">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<style>
+:root{
+  --bg:#0b0d12; --card:#151922; --line:#232938; --txt:#f2f4f8; --mut:#8a93a6;
+  --a:#7cf5c3; --b:#5aa9ff; --warn:#ff7a8a;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;margin:0}
+html,body{height:100%}
+body{
+  background:radial-gradient(120% 60% at 50% 0%,#141a2b 0%,var(--bg) 60%);
+  color:var(--txt);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  display:flex;flex-direction:column;align-items:center;
+  padding:max(20px,env(safe-area-inset-top)) 20px max(20px,env(safe-area-inset-bottom));
+  user-select:none;-webkit-user-select:none;overflow:hidden;
+}
+header{width:100%;max-width:420px;display:flex;justify-content:space-between;align-items:center}
+h1{font-size:15px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--mut)}
+.toggles{display:flex;gap:8px}
+.tg{background:var(--card);border:1px solid var(--line);color:var(--mut);border-radius:999px;
+  padding:8px 12px;font-size:13px;font-weight:500;transition:.2s}
+.tg[aria-pressed="true"]{color:var(--a);border-color:#2c6b57;background:#10211d}
+main{flex:1;width:100%;max-width:420px;display:flex;flex-direction:column;justify-content:center;gap:28px}
+.ringwrap{position:relative;width:min(78vw,320px);aspect-ratio:1;margin:0 auto}
+svg{width:100%;height:100%;transform:rotate(-90deg)}
+.track{fill:none;stroke:var(--line);stroke-width:10}
+.prog{fill:none;stroke:url(#g);stroke-width:10;stroke-linecap:round;
+  stroke-dasharray:var(--c);stroke-dashoffset:0;transition:stroke-dashoffset .25s linear}
+.center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.time{font-size:clamp(56px,19vw,84px);font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.03em}
+.sub{font-size:14px;color:var(--mut);margin-top:2px}
+body.done .time{color:var(--a);animation:pulse .7s ease-in-out infinite alternate}
+@keyframes pulse{to{transform:scale(1.06)}}
+.adj{display:flex;gap:10px;justify-content:center}
+.adj button,.presets button{background:var(--card);border:1px solid var(--line);color:var(--txt);
+  border-radius:16px;font-size:16px;font-weight:600;padding:12px 0;transition:.15s}
+.adj button{width:84px}
+.presets{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+.presets button{font-size:15px}
+.presets button.on{border-color:var(--b);color:var(--b);background:#0f1a2c}
+button:active{transform:scale(.95)}
+.main{display:flex;gap:12px}
+.main button{flex:1;border:0;border-radius:20px;font-size:18px;font-weight:700;padding:18px 0}
+#go{background:linear-gradient(135deg,var(--a),var(--b));color:#06130f}
+#rs{flex:0 0 96px;background:var(--card);color:var(--txt);border:1px solid var(--line)}
+.hint{font-size:12px;color:var(--mut);text-align:center;line-height:1.5;min-height:18px}
+.hint b{color:var(--warn);font-weight:600}
+</style>
+</head>
+<body>
+<header>
+  <h1>Descanso</h1>
+  <div class="toggles">
+    <button class="tg" id="tgSound" aria-pressed="true">🔔 Som</button>
+    <button class="tg" id="tgVib" aria-pressed="true">📳 Vibra</button>
+  </div>
+</header>
+
+<main>
+  <div class="ringwrap">
+    <svg viewBox="0 0 120 120">
+      <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="#7cf5c3"/><stop offset="1" stop-color="#5aa9ff"/></linearGradient></defs>
+      <circle class="track" cx="60" cy="60" r="54"/>
+      <circle class="prog" id="prog" cx="60" cy="60" r="54"/>
+    </svg>
+    <div class="center"><div class="time" id="time">1:30</div><div class="sub" id="sub">pronto</div></div>
+  </div>
+
+  <div class="adj">
+    <button id="m15">−15s</button>
+    <button id="p15">+15s</button>
+    <button id="p30">+30s</button>
+  </div>
+
+  <div class="presets" id="presets"></div>
+
+  <div class="main">
+    <button id="go">Iniciar</button>
+    <button id="rs">Zerar</button>
+  </div>
+  <div class="hint" id="hint"></div>
+</main>
+
+<script>
+(()=>{
+const $=id=>document.getElementById(id);
+const C=2*Math.PI*54;
+$('prog').style.setProperty('--c',C);
+$('prog').style.strokeDasharray=C;
+
+const PRESETS=[30,60,90,120,180];
+const S=Object.assign({dur:90,sound:true,vib:true},JSON.parse(localStorage.getItem('descanso')||'{}'));
+const save=()=>localStorage.setItem('descanso',JSON.stringify({dur:S.dur,sound:S.sound,vib:S.vib}));
+
+let state='idle';        // idle | run | pause | done
+let endAt=0, left=S.dur*1000, total=S.dur*1000;
+let raf=0, ctx=null, keep=null, wake=null, reg=null;
+
+/* ---------- UI ---------- */
+const fmt=ms=>{const s=Math.max(0,Math.ceil(ms/1000));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+function drawPresets(){
+  $('presets').innerHTML='';
+  PRESETS.forEach(p=>{
+    const b=document.createElement('button');
+    b.textContent=p<60?p+'s':(p/60)+'m'+(p%60?String(p%60):'');
+    if(p===90)b.textContent='1:30';
+    if(p===120)b.textContent='2:00'; if(p===180)b.textContent='3:00'; if(p===60)b.textContent='1:00';
+    b.className=p===S.dur&&state==='idle'?'on':'';
+    b.onclick=()=>{ if(state==='run')return; setDur(p); };
+    $('presets').appendChild(b);
+  });
+}
+function setDur(sec){
+  S.dur=Math.max(5,Math.min(sec,3599)); save();
+  state='idle'; total=left=S.dur*1000; document.body.classList.remove('done'); render(); drawPresets();
+}
+function render(){
+  $('time').textContent=fmt(left);
+  $('prog').style.strokeDashoffset=C*(1-(total?left/total:0));
+  $('go').textContent=state==='run'?'Pausar':state==='pause'?'Continuar':state==='done'?'Repetir':'Iniciar';
+  $('sub').textContent=state==='run'?'descansando':state==='pause'?'pausado':state==='done'?'bora pra próxima série!':'pronto';
+  $('tgSound').setAttribute('aria-pressed',S.sound);
+  $('tgVib').setAttribute('aria-pressed',S.vib);
+}
+function hint(t){$('hint').innerHTML=t||''}
+
+/* ---------- Áudio ---------- */
+function silentWav(){ // 1s de silêncio, mantém a página viva em segundo plano
+  const n=8000,b=new ArrayBuffer(44+n),v=new DataView(b);
+  const w=(o,s)=>[...s].forEach((c,i)=>v.setUint8(o+i,c.charCodeAt(0)));
+  w(0,'RIFF');v.setUint32(4,36+n,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);
+  v.setUint16(22,1,true);v.setUint32(24,8000,true);v.setUint32(28,8000,true);v.setUint16(32,1,true);
+  v.setUint16(34,8,true);w(36,'data');v.setUint32(40,n,true);
+  new Uint8Array(b,44).fill(128);
+  return URL.createObjectURL(new Blob([b],{type:'audio/wav'}));
+}
+function unlockAudio(){
+  if(!ctx){const A=window.AudioContext||window.webkitAudioContext; ctx=new A();}
+  if(ctx.state==='suspended')ctx.resume();
+  if(!keep){keep=new Audio(silentWav());keep.loop=true;keep.volume=.01;}
+  keep.play().catch(()=>{});
+  if('mediaSession' in navigator){
+    navigator.mediaSession.metadata=new MediaMetadata({title:'Descanso rodando',artist:'Timer de séries'});
+  }
+}
+function beeps(){
+  if(!ctx)return;
+  const t0=ctx.currentTime+.05;
+  [0,.28,.56,1.0,1.28,1.56].forEach((d,i)=>{
+    const o=ctx.createOscillator(),g=ctx.createGain();
+    o.type='sine';o.frequency.value=i%3===2?1320:988;
+    g.gain.setValueAtTime(0,t0+d);g.gain.linearRampToValueAtTime(.9,t0+d+.01);
+    g.gain.exponentialRampToValueAtTime(.001,t0+d+.22);
+    o.connect(g).connect(ctx.destination);o.start(t0+d);o.stop(t0+d+.25);
+  });
+}
+
+/* ---------- Tela ligada / notificação ---------- */
+async function lockScreen(){try{if('wakeLock' in navigator)wake=await navigator.wakeLock.request('screen')}catch{}}
+function unlockScreen(){try{wake&&wake.release()}catch{};wake=null}
+async function askNotif(){
+  if(!('Notification' in window))return;
+  if(Notification.permission==='default'){try{await Notification.requestPermission()}catch{}}
+}
+async function notify(){
+  if(!('Notification' in window)||Notification.permission!=='granted')return;
+  const opts={body:'Descanso acabou. Bora pra próxima série! 💪',tag:'descanso',renotify:true,
+    requireInteraction:true,vibrate:[300,120,300,120,500],icon:'icon-192.png',badge:'icon-192.png'};
+  try{ (reg||await navigator.serviceWorker.ready).showNotification('⏱ Acabou!',opts);}
+  catch{ try{new Notification('⏱ Acabou!',opts)}catch{} }
+}
+function swSchedule(ms){ // reserva: o service worker também tenta avisar
+  navigator.serviceWorker?.controller?.postMessage({type:ms?'schedule':'cancel',ms});
+}
+
+/* ---------- Timer ---------- */
+function tick(){
+  left=endAt-Date.now();
+  if(left<=0){return finish();}
+  render(); raf=requestAnimationFrame(tick);
+}
+function start(){
+  unlockAudio(); askNotif(); lockScreen();
+  if(state==='done'||state==='idle'){left=total=S.dur*1000;}
+  endAt=Date.now()+left; state='run'; document.body.classList.remove('done');
+  swSchedule(left); render(); drawPresets(); cancelAnimationFrame(raf); raf=requestAnimationFrame(tick);
+  hint('');
+}
+function pause(){
+  cancelAnimationFrame(raf); left=Math.max(0,endAt-Date.now()); state='pause';
+  swSchedule(0); keep&&keep.pause(); unlockScreen(); render();
+}
+function finish(){
+  cancelAnimationFrame(raf); left=0; state='done'; document.body.classList.add('done');
+  swSchedule(0); render();
+  if(S.sound)beeps();
+  if(S.vib&&navigator.vibrate)navigator.vibrate([300,120,300,120,500]);
+  notify();
+  setTimeout(()=>{keep&&keep.pause();unlockScreen()},2500);
+}
+function reset(){
+  cancelAnimationFrame(raf); swSchedule(0); keep&&keep.pause(); unlockScreen();
+  state='idle'; left=total=S.dur*1000; document.body.classList.remove('done'); render(); drawPresets(); hint('');
+}
+function adjust(sec){
+  if(state==='run'){endAt+=sec*1000; total=Math.max(total+sec*1000,1000); swSchedule(endAt-Date.now());}
+  else if(state==='pause'){left=Math.max(1000,left+sec*1000); total=Math.max(total,left);}
+  else{setDur(S.dur+sec);return;}
+  render();
+}
+
+/* ---------- Eventos ---------- */
+$('go').onclick=()=>{ state==='run'?pause():start() };
+$('rs').onclick=reset;
+$('m15').onclick=()=>adjust(-15); $('p15').onclick=()=>adjust(15); $('p30').onclick=()=>adjust(30);
+$('tgSound').onclick=()=>{S.sound=!S.sound;save();render();if(S.sound){unlockAudio();beeps();}};
+$('tgVib').onclick=()=>{S.vib=!S.vib;save();render();if(S.vib&&navigator.vibrate)navigator.vibrate(80)};
+
+document.addEventListener('visibilitychange',()=>{
+  if(document.visibilityState==='visible'){
+    if(state==='run'){ if(endAt-Date.now()<=0)finish(); else {cancelAnimationFrame(raf);tick();lockScreen();} }
+    if(ctx&&ctx.state==='suspended')ctx.resume();
+  }
+});
+
+/* ---------- PWA ---------- */
+if('serviceWorker' in navigator){
+  navigator.serviceWorker.register('sw.js').then(r=>reg=r).catch(()=>{});
+}
+const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone;
+if(!standalone)hint('Instale na tela inicial (menu do navegador → <b>Adicionar à tela inicial</b>) para funcionar em segundo plano.');
+
+render(); drawPresets();
+})();
+</script>
+</body>
+</html>
