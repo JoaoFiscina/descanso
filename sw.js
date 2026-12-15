@@ -1,4 +1,4 @@
-const CACHE = 'descanso-v2';
+const CACHE = 'descanso-v3';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-180.png'];
 
 self.addEventListener('install', e => {
@@ -22,7 +22,7 @@ self.addEventListener('message', e => {
     timer = setTimeout(() => {
       self.registration.showNotification('⏱ Acabou!', {
         body: 'Descanso acabou. Bora pra próxima série! 💪',
-        tag: 'descanso', renotify: true, requireInteraction: true,
+        tag: 'descanso', renotify: true, requireInteraction: true, silent: false,
         vibrate: [300, 120, 300, 120, 500], icon: 'icon-192.png', badge: 'icon-192.png'
       });
     }, d.ms);

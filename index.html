@@ -148,20 +148,38 @@ function render(){
 function hint(t){$('hint').innerHTML=t||''}
 
 /* ---------- Áudio ---------- */
-function silentWav(){ // 1s de silêncio, mantém a página viva em segundo plano
-  const n=8000,b=new ArrayBuffer(44+n),v=new DataView(b);
-  const w=(o,s)=>[...s].forEach((c,i)=>v.setUint8(o+i,c.charCodeAt(0)));
+/* Faixa de áudio sob medida: silêncio até o fim do descanso + bipes embutidos.
+   O celular continua tocando áudio em segundo plano/tela bloqueada, então o bipe toca sem depender de timer JS. */
+const SR=8000, BEEPS=[0,.28,.56,1.0,1.28,1.56];
+function mkTrack(ms){
+  const sil=Math.max(1,Math.round(ms/1000*SR)), tail=Math.round(2.1*SR), n=sil+tail;
+  const b=new ArrayBuffer(44+n),v=new DataView(b);
+  const w=(o,t)=>[...t].forEach((c,i)=>v.setUint8(o+i,c.charCodeAt(0)));
   w(0,'RIFF');v.setUint32(4,36+n,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);
-  v.setUint16(22,1,true);v.setUint32(24,8000,true);v.setUint32(28,8000,true);v.setUint16(32,1,true);
+  v.setUint16(22,1,true);v.setUint32(24,SR,true);v.setUint32(28,SR,true);v.setUint16(32,1,true);
   v.setUint16(34,8,true);w(36,'data');v.setUint32(40,n,true);
-  new Uint8Array(b,44).fill(128);
+  const d=new Uint8Array(b,44);
+  for(let i=0;i<sil;i++)d[i]=128+((i&1024)?1:0); // quase silêncio (evita o sistema descartar a faixa)
+  d.fill(128,sil);
+  if(S.sound)BEEPS.forEach((t0,k)=>{
+    const f=k%3===2?1320:988, st=sil+Math.round(t0*SR), len=Math.round(.22*SR);
+    for(let i=0;i<len;i++){const env=Math.min(1,i/80)*Math.exp(-3*i/len);
+      d[st+i]=128+Math.round(120*env*Math.sin(2*Math.PI*f*i/SR));}
+  });
   return URL.createObjectURL(new Blob([b],{type:'audio/wav'}));
+}
+let trackOk=false, trackUrl=null;
+function playTrack(ms){
+  if(!keep){keep=new Audio();keep.loop=false;keep.volume=1;
+    keep.addEventListener('pause',()=>{if(state==='run'&&!keep.ended)trackOk=false;});}
+  const old=trackUrl; trackUrl=mkTrack(ms); keep.src=trackUrl; keep.currentTime=0;
+  if(old)URL.revokeObjectURL(old);
+  trackOk=false;
+  keep.play().then(()=>{trackOk=true;}).catch(()=>{trackOk=false;});
 }
 function unlockAudio(){
   if(!ctx){const A=window.AudioContext||window.webkitAudioContext; ctx=new A();}
   if(ctx.state==='suspended')ctx.resume();
-  if(!keep){keep=new Audio(silentWav());keep.loop=true;keep.volume=.01;}
-  keep.play().catch(()=>{});
   if('mediaSession' in navigator){
     navigator.mediaSession.metadata=new MediaMetadata({title:'Descanso rodando',artist:'Timer de séries'});
   }
@@ -207,27 +225,27 @@ function start(){
   if(state!=='pause'){S.sets++;save();} // iniciar descanso = terminou uma série
   if(state==='done'||state==='idle'){left=total=S.dur*1000;}
   endAt=Date.now()+left; state='run'; document.body.classList.remove('done');
-  swSchedule(left); render(); drawPresets(); cancelAnimationFrame(raf); raf=requestAnimationFrame(tick);
+  playTrack(left); swSchedule(left); render(); drawPresets(); cancelAnimationFrame(raf); raf=requestAnimationFrame(tick);
   hint('');
 }
 function pause(){
   cancelAnimationFrame(raf); left=Math.max(0,endAt-Date.now()); state='pause';
-  swSchedule(0); keep&&keep.pause(); unlockScreen(); render();
+  swSchedule(0); trackOk=false; keep&&keep.pause(); unlockScreen(); render();
 }
 function finish(){
   cancelAnimationFrame(raf); left=0; state='done'; document.body.classList.add('done');
   swSchedule(0); render();
-  if(S.sound)beeps();
+  if(S.sound&&!trackOk)beeps(); trackOk=false;
   if(S.vib&&navigator.vibrate)navigator.vibrate([300,120,300,120,500]);
   notify();
   setTimeout(()=>{keep&&keep.pause();unlockScreen()},2500);
 }
 function reset(){
-  cancelAnimationFrame(raf); swSchedule(0); keep&&keep.pause(); unlockScreen();
+  cancelAnimationFrame(raf); swSchedule(0); trackOk=false; keep&&keep.pause(); unlockScreen();
   state='idle'; left=total=S.dur*1000; document.body.classList.remove('done'); render(); drawPresets(); hint('');
 }
 function adjust(sec){
-  if(state==='run'){endAt+=sec*1000; total=Math.max(total+sec*1000,1000); swSchedule(endAt-Date.now());}
+  if(state==='run'){endAt+=sec*1000; total=Math.max(total+sec*1000,1000); swSchedule(endAt-Date.now()); playTrack(endAt-Date.now());}
   else if(state==='pause'){left=Math.max(1000,left+sec*1000); total=Math.max(total,left);}
   else{setDur(S.dur+sec);return;}
   render();
@@ -245,7 +263,7 @@ $('upd').onclick=async()=>{
 $('sp').onclick=()=>{S.sets++;save();render()}; $('sm').onclick=()=>{S.sets=Math.max(0,S.sets-1);save();render()};
 $('sz').onclick=()=>{if(S.sets===0||confirm('Zerar contagem de séries?')){S.sets=0;save();render()}};
 $('m15').onclick=()=>adjust(-15); $('p15').onclick=()=>adjust(15); $('p30').onclick=()=>adjust(30);
-$('tgSound').onclick=()=>{S.sound=!S.sound;save();render();if(S.sound){unlockAudio();beeps();}};
+$('tgSound').onclick=()=>{S.sound=!S.sound;save();render();if(state==='run')playTrack(endAt-Date.now()); else if(S.sound){unlockAudio();beeps();}};
 $('tgVib').onclick=()=>{S.vib=!S.vib;save();render();if(S.vib&&navigator.vibrate)navigator.vibrate(80)};
 
 document.addEventListener('visibilitychange',()=>{
