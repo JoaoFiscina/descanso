@@ -60,6 +60,7 @@ button:active{transform:scale(.95)}
 .sets .n{font-size:28px;font-weight:700;min-width:44px;text-align:center;font-variant-numeric:tabular-nums;color:var(--a)}
 .sets button{background:#0f131b;border:1px solid var(--line);color:var(--txt);border-radius:12px;width:40px;height:40px;font-size:20px;font-weight:600}
 .sets .z{width:auto;padding:0 12px;font-size:13px;color:var(--mut)}
+.upd{align-self:center;background:none;border:1px solid var(--line);color:var(--mut);border-radius:999px;padding:8px 16px;font-size:13px;font-weight:500}
 .hint{font-size:12px;color:var(--mut);text-align:center;line-height:1.5;min-height:18px}
 .hint b{color:var(--warn);font-weight:600}
 </style>
@@ -99,6 +100,7 @@ button:active{transform:scale(.95)}
     <button id="rs">Zerar</button>
   </div>
   <div class="hint" id="hint"></div>
+  <button class="upd" id="upd">↻ Atualizar app</button>
 </main>
 
 <script>
@@ -234,6 +236,12 @@ function adjust(sec){
 /* ---------- Eventos ---------- */
 $('go').onclick=()=>{ state==='run'?pause():start() };
 $('rs').onclick=reset;
+$('upd').onclick=async()=>{
+  $('upd').textContent='Atualizando…';
+  try{for(const r of await navigator.serviceWorker.getRegistrations())await r.unregister();
+      for(const k of await caches.keys())await caches.delete(k);}catch{}
+  location.replace(location.pathname+'?v='+Date.now());
+};
 $('sp').onclick=()=>{S.sets++;save();render()}; $('sm').onclick=()=>{S.sets=Math.max(0,S.sets-1);save();render()};
 $('sz').onclick=()=>{if(S.sets===0||confirm('Zerar contagem de séries?')){S.sets=0;save();render()}};
 $('m15').onclick=()=>adjust(-15); $('p15').onclick=()=>adjust(15); $('p30').onclick=()=>adjust(30);
